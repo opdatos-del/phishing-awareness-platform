@@ -1,235 +1,211 @@
-# Plataforma de Concienciación Anti-Phishing
+> **Fork interno de uso corporativo.**
+> Este repositorio contiene [Phishing Club](https://github.com/phishingclub/phishingclub)
+> fijado al tag **v1.45.0** (`6d6cc1d`, 2026-11-29) y sustituye al stack propio
+> basado en GoPhish que vivía antes aquí.
+>
+> - Arranque local, puertos y problemas comunes: [`docs/despliegue-local.md`](docs/despliegue-local.md)
+> - Backups, actualización desde upstream y controles de seguridad: [`docs/operacion.md`](docs/operacion.md)
+> - Índice de documentación propia: [`docs/README.md`](docs/README.md)
+>
+> Uso previsto: simulación de phishing y concienciación **solo para empleados
+> propios**, con autorización escrita y coordinación con RR. HH. y legal. El
+> panel de administración no debe exponerse a Internet sin control de acceso.
+> Código bajo **AGPL-3.0**: conserva `LICENSE`, `NOTICE`, `COPYRIGHT` y
+> `THIRD_PARTY_LICENSES.md`.
 
-Plataforma interna de simulación de phishing para la formación en seguridad de los empleados.
+---
 
-## Arquitectura
+# Phishing Club
 
+[![Latest Release](https://img.shields.io/github/v/release/phishingclub/phishingclub)](https://github.com/phishingclub/phishingclub/releases/latest)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Server-7289da?style=flat&logo=discord&logoColor=white)](https://discord.gg/Zssps7U8gX)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+
+**Phishing Club** is a phishing simulation, training and red team phishing framework.
+
+![Phishing Club Dashboard](https://phishing.club/img/animated.gif)
+
+## Quick start (production)
+
+⚡ For systemd-enabled distributions, installation is quick and easy
+
+Run the following on the server
 ```
-                       USUARIO ADMIN
-                            │
-                            ▼
-                         CADDY
-                            │
-              ┌─────────────┴─────────────┐
-              │                           │
-              ▼                           ▼
-           React                      Spring Boot
-                                        │
-                                        ▼
-                                   MySQL local
-
-
-                         GoPhish
-                            │
-                            ▼
-                          SMTP
-                            │
-                            ▼
-                         Mailpit
-                            │
-                            ▼
-                     Emails de prueba
-```
-
-## Stack
-
-### Backend
-- Java 21 LTS / Spring Boot 4.1.1
-- Gradle 8.14 (Kotlin DSL)
-- Spring Security + JWT (jjwt 0.13.0)
-- Spring Data JPA + Hibernate
-- Flyway (migraciones de esquema)
-- MySQL
-
-### Frontend
-- React 19.2 + TypeScript 5.8
-- Vite 8.2
-- Tailwind CSS 4.3
-- React Router 8.3
-- TanStack Query 5.102
-- Recharts 3.10
-
-### Infraestructura
-- Docker + Docker Compose
-- GoPhish (motor de campañas)
-- Mailpit (receptor SMTP de desarrollo)
-- Caddy (proxy inverso)
-
-## Requisitos
-
-- Java 21+
-- Node.js 24+
-- pnpm
-- Gradle 8.14+ (o usar el wrapper)
-- Docker + Docker Compose
-- MySQL 8.0+ (instalado en el host)
-
-## Configuración de MySQL
-
-```sql
-CREATE DATABASE phishing_awareness
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
-
-CREATE USER 'phishing_app'@'%' IDENTIFIED BY 'CHANGE_ME';
-GRANT ALL PRIVILEGES ON phishing_awareness.* TO 'phishing_app'@'%';
-FLUSH PRIVILEGES;
+curl -fsSL https://raw.githubusercontent.com/phishingclub/phishingclub/main/install.sh | bash
 ```
 
-## Configuración
+Remember to copy the admin URL and password
+
+[Manual installation](https://phishing.club/guide/management/#install)
+
+[GHCR Images](https://github.com/phishingclub/phishingclub/pkgs/container/phishingclub)
+
+[Production Docker Compose example](https://github.com/phishingclub/phishingclub/blob/develop/docker-compose.production.yml)
+
+## Features
+
+Phishing Club provides a lot of features for simulation and red teaming, such as:
+
+- **Multi-stage phishing flows** - Put together multiple phishing pages
+- **Domain proxying** - Configure domains to proxy and mirror content from target sites
+- **Flexible scheduling** - Time windows, business hours, or manual delivery
+- **Multiple domains** - Auto TLS, custom sites and asset management
+- **Advanced delivery** - SMTP configs or custom API Sender with OAuth support
+- **Recipient tracking** - Groups, CSV import, SCIM provisioning, repeat offender metrics
+- **Multiple templates per campaign** - Up to 50 templates in one campaign, mixed evenly per department or any recipient field
+- **Multiple languages** - Send each recipient the email and pages in their own language, picked from a recipient field
+- **Programs** - Continuous phishing simulation and awareness training at each recipient's own pace, with monthly results and automated reports
+- **Report tracking** - Reads the Microsoft 365 mailbox the Outlook Report button sends to and marks recipients as reported, or import reports from CSV
+- **Awareness training** - Run training campaigns that record started and completed, kept separate from phishing risk
+- **Campaign reports** - PDF export with customizable HTML templates for phishing and training, email and landing page screenshots, automatically emailed on completion
+- **Allow listing** - Ready to copy Microsoft Defender Advanced Delivery values for each template, campaign or program
+- **Analytics** - Timelines, dashboards, per-user event history
+- **Automation** - HMAC-signed webhooks, REST API and embedded JavaScript scripting engine
+- **Multi-tenancy** - Segregated client handling and statistics for service providers
+- **Anonymization** - Pseudonymized campaigns, automatic anonymization on close and retention windows for compliance
+- **Branding** - Replace logos and login image with your own
+- **Security features** - MFA, SSO (Entra ID and OIDC), session management, IP filtering, audit log
+- **Operational tools** - In-app updates, CLI installer, config management
+- **Content registry** - Install and update templates, landing pages, assets and filters from your own Bait Box (beta)
+
+## AiTM and Red Team Features
+
+- **Reverse proxy phishing** - Capture sessions to bypass weak MFA, import captured cookies with the Session Sushi extension
+- **Remote browser phishing** - Stream and interact with a victim's live browser session
+- **Full control** - Modify and capture requests and responses independently
+- **DOM rewriting** - Modify content using CSS/jQuery-like selectors or regex
+- **Path and param rewriting** - Rewrite URL paths and query parameters on the fly
+- **Dynamic obfuscation** - Avoid static detection with dynamically obfuscated landing pages
+- **Evasion page** - Customize the pre-lure evasion page
+- **Custom deny page** - Decide what bots or evaded visitors see
+- **Access control** - Default deny-list until visiting phishing lure URL
+- **Advanced filtering** - Use JA4, CIDR and geo-IP to control lure URL access
+- **Browser impersonation** - Impersonate JA4 fingerprints in proxied requests
+- **Response overwriting** - Shortcut proxying with custom responses
+- **Forward proxying** - Use HTTP and SOCKS5 proxies to ensure requests originate from the right location
+- **Visual Editor** - Use the visual editor to easily setup a proxy
+- **Import compromised OAuth token** - Use compromised tokens to send more phishing via OAuth enabled endpoints
+- **Device Code phishing** - Device code phishing is as simple as adding a single line to a email or landing page
+
+### Blogs & Resources
+- [Phishing Club User Guide](https://phishing.club/guide/)
+- [Covert red team phishing with Phishing Club](http://phishing.club/blog/covert-red-team-phishing-with-phishing-club/)
+- [Phishing Simulation vs Red Team Phishing: Understanding Different Approaches](https://phishing.club/blog/phishing-simulation-vs-red-team-phishing/)
+- [Remote Browser Phishing with Phishing Club](https://phishing.club/blog/remote-browser-phishing/)
+
+
+Wrote a blog post or write up about Phishing Club? Tell us about it and we might add it here. Reach out via a GitHub issue, discord or find our email :)
+
+## More from Phishing Club
+
+Open source projects and learning resources built for students and red teamers.
+
+### Bait Box
+
+**[Bait Box](https://github.com/phishingclub/baitbox)** - A self hosted content registry for Phishing Club. Publish your content to your own registry and install it into any Phishing Club instance.
+
+- **Self hostable registry** - Run your own instance; Bait Box ships no content, you own what you publish
+- **Namespaces and visibility** - Organize packages under namespaces, public or private
+- **Variable system** - `@@VAR@@` tokens filled in at install time
+- **Editors** - Write, preview and publish every Phishing Club content type, bundles included
+- **Export and import** - Move namespaces and packages to another registry as one file
+
+### Training Labs
+
+**[Phishing Club Training Labs](https://labs.phishing.club/)** - Free hands on labs for adversary in the middle and remote browser phishing. Steal the session, not just the password. Capture credentials, hijack live sessions, and defeat real defenses like CSP pinning, beacon detection and passkey prompts.
+
+### Session Sushi
+
+**[Session Sushi](https://github.com/phishingclub/session-sushi)** - A zero dependency browser extension for handling cookies, Microsoft 365 OAuth tokens, and Graph API interactions. Built for security professionals.
+
+- **Cookie Management** - View, import/export as JSON, search, filter, and clear cookies, with incognito session support
+- **Microsoft 365 Sessions** - Acquire OAuth tokens, store multiple M365 refresh tokens as sessions, refresh manually or automatically, and import/export sessions
+- **M365 Data Browsers** - Graph, User, Directory, Mailbox, Calendar, OneDrive, SharePoint and Teams
+
+### Template Workbench
+
+**[Phishing Template Workbench](https://github.com/phishingclub/templates)** - A developer focused environment for creating and testing phishing simulation templates.
+
+- **Preview** - See how templates render with test data
+- **Variable support** - `{{.BaseURL}}`, `{{.Email}}`, `{{.FirstName}}` substitution with realistic sample data
+- **Naive Responsive Testing** - Preview templates across mobile, tablet, and desktop
+- **Naive Email Testing** - Check email templates in Mailpit and score HTML/CSS and SpamAssassin across clients
+- **Asset Management** - Resolve template assets with fallback to global asset directories
+- **Export Ready** - Copy processed HTML, download template folders, and export collections compatible with Phishing Club
+
+## Development
+
+Run the whole stack locally with Docker and make:
 
 ```bash
-cp .env.example .env
-# Edita .env con tus credenciales de MySQL y secretos
+git clone https://github.com/phishingclub/phishingclub.git
+cd phishingclub
+make up
+make backend-password
 ```
 
-## Inicio rápido
+Then open `https://localhost:8003` and setup the admin account.
 
-```bash
-# Inicia todos los servicios
-./scripts/dev-up.sh
+For prerequisites, service ports, make commands, local DNS and SSL setup, see [DEVELOPMENT.md](DEVELOPMENT.md). For the contribution process, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-# O manualmente
-docker compose up -d --build
+## License
 
-# Ver logs
-docker compose logs -f
-```
+This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). This means:
+- ✅ You can use, modify, and distribute the software freely
+- ✅ Perfect for educational, research, and commercial use
+- ✅ You can run your own instance for security testing or professional services
+- ⚠️ **Important**: If you provide the software modified as a network service, you must make your source code available under AGPL-3.0
 
-### URLs
-
-| Servicio | URL                          |
-|----------|------------------------------|
-| App      | http://localhost:3000        |
-| API      | http://localhost:8080/api/v1 |
-| GoPhish  | http://localhost:3333        |
-| Mailpit  | http://localhost:8025        |
-
-> **Nota sobre puertos:** el puerto 80 del host no es Caddy. Una aplicación local
-> puede ocuparlo, así que la URL pública de la app apunta a `http://localhost:3000`
-> (el nginx del contenedor frontend proxya `/api`, `/t`, `/landing`, `/training`).
-
-### Credenciales por defecto
-
-| Usuario | Contraseña |
-|---------|------------|
-| admin   | admin123   |
-
-La UI de GoPhish (`http://localhost:3333`) requiere login. La contraseña inicial
-del admin de GoPhish se muestra en la consola del contenedor al primer arranque
-(`docker logs gophish`, línea "Please login with the username admin and the
-password ..."). La API key se genera desde Settings → API Keys en la UI.
-
-## Migraciones Flyway
-
-Los cambios de esquema se gestionan con Flyway en:
-
-```
-backend/src/main/resources/db/migration/
-```
-
-Ejecuta `./gradlew flywayMigrate` o deja que Spring Boot lo haga al arrancar.
-
-## GoPhish
-
-GoPhish actúa como motor de campañas. El backend aprovisiona plantillas, páginas
-de aterrizaje seguras, perfiles SMTP, grupos y campañas a través de su API. Los
-tokens de seguimiento permanecen locales a Paware y se transportan en el campo
-`position` del target; la página de GoPhish redirige al flujo de formación local.
-Configuración:
-
-```
-infrastructure/gophish/config.json
-```
-
-**Sincronización de eventos:** GoPhish no publica webhooks para aperturas (opens)
-ni clics. Para llenar el embudo local, el componente `GophishResultsPoller`
-(registrado cada 30 s, configurable con `GOPHISH_RESULTS_POLL_DELAY_MS`) lee
-`GET /api/campaigns/{id}` y registra los eventos `EMAIL_OPENED` y `LINK_CLICKED`
-en la base local. El webhook (`/api/v1/integrations/gophish/webhook`) queda como
-respaldo para eventos externos si se añadieran.
-
-## Mailpit
-
-Mailpit captura todos los emails SMTP en desarrollo. Míralos en http://localhost:8025.
-
-No se envían emails reales en modo dev.
-
-## Seguridad
-
-- Hash de contraseñas con BCrypt
-- Autenticación JWT para el panel
-- Esquema gestionado por Flyway (sin auto-DDL de Hibernate)
-- Sin captura de credenciales en las simulaciones
-- Tokens de seguimiento por UUID (sin IDs secuenciales)
-- Sin emails en las URLs
-- CORS limitado
-- Cabeceras de seguridad vía Caddy
-- Sin stack traces expuestos
-
-## Desarrollo
-
-```bash
-# Sólo backend (requiere MySQL corriendo en el host)
-cd backend
-./gradlew bootRun
-
-# Sólo frontend
-cd frontend
-pnpm install
-pnpm dev
-```
-
-## Testing
-
-```bash
-# Tests backend
-cd backend
-./gradlew test
-
-# Tests frontend
-cd frontend
-pnpm test
-```
+**Contact reqarding license**: [license@phishing.club](mailto:license@phishing.club)
 
 ## Roadmap
 
-- [x] Fase 0: Infraestructura (GoPhish, Mailpit, Caddy, Docker)
-- [x] Fase 1: Base backend (Spring Boot, MySQL, Flyway, Seguridad, Entidades)
-- [x] Fase 2: Tracking (tokens, pixel de apertura, clic, landing, submit, training)
-- [x] Fase 3: Integración GoPhish (aprovisionamiento API, programación, sincronización de resultados)
-- [x] Fase 4: Frontend (login, layout admin, CRUD, campañas y embudo)
-- [x] Fase 5: Plantillas (5 plantillas de email + 5 landings de ejemplo)
-- [x] Fase 6: Analítica (embudo del dashboard, tasas de campaña, timeline y export CSV)
-- [x] Fase 7: Concienciación (contenido de training, quiz y `TRAINING_COMPLETED`)
+There is no official roadmap.
 
-### Decisiones de arquitectura
+But you can vote with emojis on the `[feature]` requests [on Github](https://github.com/phishingclub/phishingclub/issues?q=is%3Aissue+label%3Afeature) or add your own feature request.
 
-- GoPhish envía emails con el perfil SMTP configurado. Mailpit es el destino SMTP
-  de desarrollo. Spring Mail no se usa mientras GoPhish esté habilitado.
-- Define `GOPHISH_API_KEY` para habilitar el lanzamiento de campañas. Sin ella,
-  el CRUD y el tracking local siguen disponibles, pero el lanzamiento devuelve
-  un error de configuración claro.
-- La consola de GoPhish se expone en `3333`; su servidor de phishing en `8081`.
-- La apertura/clic se sincronizan por sondeo (poller), no por webhook, porque
-  GoPhish no emite esos eventos.
+Feature request with a high number of votes will be prioritized, however it is no guaranteed they will be implemented. Ultimately what gets implemented, how and when highly depends on [me](https://github.com/ronniskansing) and what I think is right for the project.
 
-### Despliegue de prueba en servidor Linux
+## Contributing
 
-El stack remoto es autocontenido y usa el contexto Docker `jovy-dev`. No reutilices
-el `.env` local: copia `.env.remote.example` a `.env.remote`, configura los secretos
-y sustituye `SERVER_IP_OR_DOMAIN` por la IP o dominio del servidor.
+We welcome contributions from the community! Please read our [Contributing Guidelines](CONTRIBUTING.md) 
 
-```powershell
-Copy-Item .env.remote.example .env.remote
-.\scripts\deploy-remote.ps1
-```
+**Quick Start for Contributors:**
+1. Check existing issues and create a feature request if needed
+2. Wait for approval before starting work
+3. Fork the repository and create a feature branch
+4. Follow our development workflow and coding standards
+5. Submit a pull request with signed commits
 
-La aplicacion queda publicada por Caddy en el puerto 80; GoPhish queda en 8081
-para que sus enlaces de campana sean accesibles durante la prueba. MySQL, Mailpit
-y la consola administrativa de GoPhish permanecen dentro del stack o limitados al
-servidor.
+For complete details, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licencia
+**Suggestions for Contributors**
+- Improve or add templates to the [template project](https://github.com/phishingclub/templates)
+- Build and share content packages with [Bait Box](https://github.com/phishingclub/baitbox)
+- Check existing feature requests - Want to work on something, make a comment.
 
-Uso interno únicamente.
+
+## Support
+
+Need help? Join the [Phishing Club Discord](https://discord.gg/Zssps7U8gX)
+
+
+Community support is provided on a best-effort, volunteer basis. For dedicated assistance, paid support is available.
+
+- **General Support**: Join our Discord community or open a GitHub issue
+- **Security Issues**: See our [Security Policy](SECURITY.md)
+
+
+## Security and Ethical Use
+
+This platform is designed for **authorized security testing only**.
+
+For important information about:
+- Reporting security vulnerabilities
+- Ethical use requirements
+- Legal responsibilities
+- Security best practices
+
+Please read our [Security Policy](SECURITY.md).
+
+**Important**: Users are solely responsible for ensuring their use complies with all applicable laws and regulations.

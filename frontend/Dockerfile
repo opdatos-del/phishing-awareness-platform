@@ -1,73 +1,14 @@
-# --- Build stage ---
-FROM node:24-alpine AS build
-RUN corepack enable && corepack prepare pnpm@latest --activate
+FROM node:22-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
+
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+#COPY package.json package.json
+#COPY package-lock.json package-lock.json
+RUN chown -R node:node /app
+USER node
+#RUN npm install # handled in the dev.sh
 
-COPY . .
-RUN pnpm run build
-
-# --- Runtime stage ---
-FROM nginx:alpine
-
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY <<'EOF' /etc/nginx/conf.d/default.conf
-server {
-    listen 80;
-    server_name _;
-    root /usr/share/nginx/html;
-    index index.html;
-
-    # Proxy API to backend
-    location /api/ {
-        proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    }
-
-    # Proxy tracking endpoints to backend
-    location /t/ {
-        proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    location /landing/ {
-        proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    location /training/ {
-        proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    # Proxy actuator to backend
-    location /actuator/ {
-        proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-    }
-
-    location /assets/ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
-
-    # SPA fallback
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    # Security headers
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-}
-EOF
-
-EXPOSE 80
+## Add user
+# Add group with ID 1000 and user with ID 1000
+#COPY ./ /app/
+CMD [ "bash", "/app/dev.sh" ]
