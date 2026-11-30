@@ -147,17 +147,34 @@ Se conserva el clon del login de Jovyweb usado en el último laboratorio:
 | Ruta | Contenido |
 | --- | --- |
 | `local/pages/jovyweb-nueva-contrasena.html` | Landing en formato Phishing Club (`{{.URL}}`, imágenes como `__ASSET_*__`) |
+| `local/pages/jovyweb-caiste.html` | Página After: aviso de simulación y guía para detectar phishing |
 | `local/pages/assets/login-background.webp` | Fondo original |
 | `local/pages/assets/nino-jovy.webp` | Mascota original |
 | `local/scripts/import-jovyweb-page.ps1` | Inlinea las imágenes y crea la página vía API |
 
-La página ya está cargada en la instancia local como **Jovyweb - Nueva
-contraseña**. Para replicarla en otra instancia:
+Ambas páginas están cargadas en la instancia local: **Jovyweb - Nueva
+contraseña** (landing) y **Jovyweb - Caíste** (after). Para replicarlas en otra
+instancia:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\import-jovyweb-page.ps1 `
   -Username admin -Password "<tu-password>"
+
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\import-jovyweb-page.ps1 `
+  -Username admin -Password "<tu-password>" `
+  -PageFile "pages/jovyweb-caiste.html" -Name "Jovyweb - Caíste"
 ```
+
+Flujo esperado en la plantilla de campaña:
+
+```text
+Landing page        -> Jovyweb - Nueva contraseña
+After landing page  -> Jovyweb - Caíste
+```
+
+El POST del formulario lleva `state=after`, así que Phishing Club registra el
+evento *submitted* y devuelve la página After. Sin página After, el flujo vuelve
+a la landing.
 
 Detalles de comportamiento:
 
@@ -172,6 +189,106 @@ Detalles de comportamiento:
   laboratorio. No los "corrijas" sin decisión explícita.
 - Las imágenes son material de marca de la organización: uso interno, no
   redistribuir.
+
+## Destinatarios
+
+El grupo **Lab 07092026 - jovycandy.com** contiene los 160 destinatarios del CSV
+`User_Download_07092026_120823.csv` (export de Google Workspace). Solo se
+cargaron nombres y correo; no se creó ninguna campaña ni se envió correo.
+
+Para recargar o importar otro CSV:
+
+```powershell
+python local\scripts\import-recipients-csv.py "<ruta.csv>" --group "<nombre del grupo>"
+```
+
+El script es idempotente: reutiliza destinatarios existentes por email y el grupo
+por nombre, valida el formato de correo y enlaza al grupo. Ignora el resto de
+columnas del export (licencias, último acceso).
+
+Estos datos son información personal de empleados: no los exportes fuera de la
+instancia, no los incluyas en el repositorio y elimínalos cuando el laboratorio
+termine.
+
+## Laboratorio end-to-end (auto-prueba)
+
+Objetivo: recibir el correo, abrir la landing, enviar el formulario y ver la
+página "Caíste".
+
+El laboratorio corre en **Docker dentro de Debian (WSL2)**, porque el puerto 443
+del host Windows lo ocupa Zebra Printer Profile Manager y Docker Desktop no
+puede publicarlo. WSL2 tiene su propia pila de red, así que ahí el 443 está
+libre.
+
+**Arranque**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1
+```
+
+El script:
+1. arranca el daemon de Docker en Debian,
+2. obtiene la IP de WSL y genera un certificado self-signed para
+   `lab.<ip-wsl>.nip.io` en `data/certs/own-managed/`,
+3. actualiza el dominio en la base SQLite de WSL,
+4. levanta `phishingclub` y `mailpit` con los puertos 80/443/8000 y 1025/8025.
+
+Salida esperada:
+
+```text
+Admin:   https://<ip-wsl>:8000
+Phish:   https://lab.<ip-wsl>.nip.io
+Mailpit: http://<ip-wsl>:8025
+```
+
+**Apagado**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1 -Down
+```
+
+**Estado del laboratorio**
+
+| Recurso | Ruta / valor |
+| --- | --- |
+| Datos y configuración | `/opt/phishingclub/{data,config}` dentro de WSL |
+| Compose | `/opt/phishingclub/docker-compose.wsl.yml` |
+| Certificados | `data/certs/own-managed/lab.<ip>.nip.io/` |
+| Dominio | `lab.<ip>.nip.io` con certificado self-signed |
+| SMTP | Mailpit, `mailpit:1025` (sin auth) |
+| Config SMTP | `Mailpit lab` |
+| UI Mailpit | `http://<ip-wsl>:8025` |
+
+La IP de WSL cambia al reiniciar WSL/Windows: vuelve a ejecutar el script y el
+dominio y el certificado se regeneran solos. La copia de `data/` en Windows
+queda como respaldo previo; el laboratorio vive en `/opt/phishingclub`.
+
+**Pasos en el panel**
+
+1. Emails → New. Cuerpo de ejemplo:
+   ```html
+   <p>Hola {{.FirstName}},</p>
+   <p>Necesitamos que actualices tu contraseña antes de hoy:</p>
+   <p><a href="{{.URL}}">Actualizar contraseña</a></p>
+   <p>Equipo de soporte</p>
+   ```
+2. Campaign Templates → New:
+   - Email: el anterior
+   - Landing page: **Jovyweb - Nueva contraseña**
+   - After landing page: **Jovyweb - Caíste**
+   - Domain: `lab.<ip-wsl>.nip.io`
+   - SMTP: **Mailpit lab**
+   - Identificadores: `id` y `state`
+   - Marcar como usable
+3. Campaigns → New: plantilla, grupo **Lab 07092026 - jovycandy.com**,
+   `SaveSubmittedData` desactivado, ventana de envío inmediata. Iniciar.
+4. Abrir Mailpit, clic en el enlace, escribir datos falsos y confirmar que
+   aparece "Jovyweb - Caíste" y que el reporte registra *submitted*.
+
+**Alternativa:** detener `ppme-service` y publicar 443 con
+`docker-compose.lab.yml` en Docker Desktop. Requiere PowerShell como
+administrador y corta el servicio de perfiles de impresora mientras dure la
+prueba.
 
 ## Limitaciones de este entorno
 
