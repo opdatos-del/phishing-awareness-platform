@@ -7,28 +7,34 @@ Guía para levantar Phishing Club en una estación de trabajo con Docker Desktop
 ## Requisitos
 
 - Docker Desktop con engine Linux en ejecución.
-- Puertos libres: `8000` (administración), `8080` (phishing HTTP) y `8443`
-  (phishing HTTPS).
+- Puertos libres: `8000` (administración), `8080` (phishing HTTP), `8443`
+  (phishing HTTPS) y `443` para el laboratorio completo.
 - 2 GB de RAM libres como mínimo si se usa la imagen oficial.
 
-## Puertos y conflicto con servicios del host
+## Puertos y conflicto con Zebra
 
-En este equipo los puertos `80` y `443` ya están ocupados por `ppme-service`
-(proceso Java del host). Por eso el stack local se publica en `8080`/`8443`.
+En este equipo `80` y `443` los ocupa `ppme-service` (Zebra Printer Profile
+Manager Enterprise). Sin `443` el stack funciona en `8080`/`8443`, pero las URLs
+que genera Phishing Club son `https://<dominio>` sin puerto y el flujo de
+campaña no se puede probar.
 
-Comprobar el ocupante:
+`local/scripts/desktop-lab.ps1` detiene `ppme-service` mientras dura el
+laboratorio y lo reactiva con `-Down`. Comprobar el ocupante:
 
 ```powershell
 netstat -ano | Select-String "LISTENING" | Select-String ":80\s|:443\s"
 Get-Process -Id <PID> | Select-Object Id,ProcessName
 ```
 
-No detengas ese servicio sin confirmar qué es.
+Zebra tiene inicio automático: tras reiniciar Windows vuelve a tomar el 443 y el
+stack no arranca hasta ejecutar `desktop-lab.ps1` otra vez.
 
-## Archivo de compose local
+## Modos de ejecución
 
-`docker-compose.local.yml` es local y no se versiona (está en
-`.git/info/exclude`). Contenido:
+**1. Laboratorio completo (recomendado)**
+
+`docker-compose.lab.yml`, versionado en el repo. Publica `80`, `443` y `8000`
+más Mailpit:
 
 ```yaml
 services:
@@ -41,9 +47,19 @@ services:
       - ./config:/app/config
       - ./data:/app/data
     ports:
-      - "8080:8080"
-      - "8443:8443"
+      - "80:8080"
+      - "443:8443"
       - "8000:8000"
+    networks:
+      - phishingclub
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: lab-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
     networks:
       - phishingclub
 
@@ -52,14 +68,31 @@ networks:
     driver: bridge
 ```
 
-Se usa un compose independiente en lugar de un override porque Compose
-**concatena** `ports` en lugar de reemplazarlos.
+**2. Sin 443 (solo preparar contenido)**
+
+`docker-compose.local.yml`, local y no versionado. Usa `8080`/`8443` en lugar de
+`443`; sirve para editar plantillas, pero no para probar el flujo completo.
+
+**3. Alternativa WSL (sin tocar Zebra)**
+
+El stack corre en Docker dentro de Debian (WSL2). Ver
+[Alternativa WSL](#alternativa-wsl).
 
 ## Arranque
 
 ```powershell
-docker compose -p phishingclub -f docker-compose.local.yml up -d
-docker logs phishingclub
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\desktop-lab.ps1
+```
+
+El script:
+1. detiene `ppme-service` (pide UAC),
+2. genera el certificado self-signed de `lab.127.0.0.1.nip.io` si falta,
+3. levanta `phishingclub` y `mailpit` con el compose del laboratorio.
+
+Apagado (baja el stack y reactiva Zebra):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\desktop-lab.ps1 -Down
 ```
 
 El proyecto se llama `phishingclub` para no mezclarse con los contenedores
@@ -70,8 +103,10 @@ El proyecto se llama `phishingclub` para no mezclarse con los contenedores
 | Servicio | URL | Notas |
 | --- | --- | --- |
 | Panel de administración | `https://localhost:8000` | Certificado autofirmado; aceptar la excepción |
-| Servidor de phishing HTTP | `http://localhost:8080` | La app sirve TLS con el certificado del dominio configurado |
-| Servidor de phishing HTTPS | `https://localhost:8443` | Igual que el anterior |
+| Phishing (laboratorio) | `https://lab.127.0.0.1.nip.io` | Puerto 443; 404 en la raíz es normal |
+| Phishing HTTP | `http://localhost:8080` | Sin TLS, para pruebas puntuales |
+| Phishing HTTPS | `https://localhost:8443` | Certificado del dominio configurado |
+| Mailpit | `http://localhost:8025` | Buzón de laboratorio |
 
 Las credenciales iniciales se imprimen **una sola vez** en el arranque:
 
@@ -87,40 +122,64 @@ el repositorio.
 | Ruta | Contenido |
 | --- | --- |
 | `data/db.sqlite3` | Base de datos SQLite (usuarios, campañas, eventos) |
+| `data/certs/own-managed/<dominio>/` | Certificados por dominio |
 | `config/config.json` | Configuración de la instancia |
 | `config/certs/admin/` | Certificados del panel; incluye `private.pem` |
 
-Estas rutas y `docker-compose.local.yml` están excluidas mediante
-`.git/info/exclude`:
+Excluidos de git mediante `.git/info/exclude`:
 
 ```text
 /config/config.json
 /config/certs/
 /data/
 /docker-compose.local.yml
+/docker-compose.wsl.yml
+/.serena/
 ```
+
+`docker-compose.lab.yml` **sí** se versiona.
+
+## Certificado del laboratorio
+
+El dominio `lab.127.0.0.1.nip.io` resuelve a `127.0.0.1` por DNS público, sin
+editar `hosts`. El certificado es self-signed, dura 30 días y vive en
+`data/certs/own-managed/lab.127.0.0.1.nip.io/` como `cert.pem` y `cert.key`.
+
+Regenerarlo:
+
+```powershell
+wsl -d Debian -u root -- bash /mnt/c/<ruta-al-repo>/local/scripts/make-cert.sh `
+  lab.127.0.0.1.nip.io /mnt/c/<ruta-al-repo>/data/certs/own-managed/lab.127.0.0.1.nip.io
+```
+
+Phishing Club cachea los certificados al arrancar; reinicia el contenedor
+después de generarlo.
 
 ## Operación básica
 
 ```powershell
+# laboratorio
+docker compose -p phishingclub -f docker-compose.lab.yml ps
+docker compose -p phishingclub -f docker-compose.lab.yml logs -f
+docker compose -p phishingclub -f docker-compose.lab.yml restart
+
+# sin 443
 docker compose -p phishingclub -f docker-compose.local.yml ps
-docker compose -p phishingclub -f docker-compose.local.yml logs -f
-docker compose -p phishingclub -f docker-compose.local.yml restart
-docker compose -p phishingclub -f docker-compose.local.yml down
 ```
 
 Reinicio desde cero (borra datos locales):
 
 ```powershell
-docker compose -p phishingclub -f docker-compose.local.yml down
+docker compose -p phishingclub -f docker-compose.lab.yml down
 Remove-Item -Recurse -Force data, .\config\certs, .\config\config.json
-docker compose -p phishingclub -f docker-compose.local.yml up -d
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\desktop-lab.ps1
 ```
 
 ## Problemas comunes
 
-**`ports are not available ... bind`** — otro proceso usa el puerto. Revisa el
-ocupante y remapea solo el puerto en conflicto; no borres el mapeo del panel.
+**`ports are not available ... bind`** — otro proceso usa el puerto. En el
+laboratorio casi siempre es Zebra: detén `ppme-service` o ejecuta
+`desktop-lab.ps1`.
 
 **`Conflict. The container name "/phishingclub" is already in use`** — queda un
 contenedor de un intento anterior:
@@ -136,9 +195,11 @@ detenidos. Puedes eliminarlos:
 docker rm paware-frontend paware-backend paware-relay paware-gophish paware-caddy paware-mailpit
 ```
 
-**El panel no responde y Docker Desktop se cayó** — el engine es inestable en
-esta máquina. Reinicia Docker Desktop y vuelve a ejecutar `up -d`; el
-contenedor tiene `restart: unless-stopped`.
+**El panel no responde** — reinicia Docker Desktop y vuelve a ejecutar
+`desktop-lab.ps1`; confirma que `ppme-service` esté detenido.
+
+**La web deja de responder y los contenedores se reinician solos** — solo pasa
+en la alternativa WSL, que se apaga por inactividad. Ver esa sección.
 
 ## Plantillas locales
 
@@ -179,11 +240,7 @@ a la landing.
 Detalles de comportamiento:
 
 - El formulario hace `POST` a `{{.URL}}`, que es la URL de la página con los
-  parámetros de campaña. Phishing Club registra el evento *submitted* en ese
-  POST.
-- La navegación posterior la define el flujo de la campaña: configura una página
-  **After** (formación) para el salto final. Sin página After, la app vuelve a
-  servir la landing.
+  parámetros de campaña.
 - Los errores tipográficos del clon (`contrasena`, `actulizada`,
   `correctamete`) son intencionados: vienen del original usado en el
   laboratorio. No los "corrijas" sin decisión explícita.
@@ -215,53 +272,17 @@ termine.
 Objetivo: recibir el correo, abrir la landing, enviar el formulario y ver la
 página "Caíste".
 
-El laboratorio corre en **Docker dentro de Debian (WSL2)**, porque el puerto 443
-del host Windows lo ocupa Zebra Printer Profile Manager y Docker Desktop no
-puede publicarlo. WSL2 tiene su propia pila de red, así que ahí el 443 está
-libre.
-
-**Arranque**
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1
-```
-
-El script:
-1. arranca el daemon de Docker en Debian,
-2. obtiene la IP de WSL y genera un certificado self-signed para
-   `lab.<ip-wsl>.nip.io` en `data/certs/own-managed/`,
-3. actualiza el dominio en la base SQLite de WSL,
-4. levanta `phishingclub` y `mailpit` con los puertos 80/443/8000 y 1025/8025.
-
-Salida esperada:
-
-```text
-Admin:   https://<ip-wsl>:8000
-Phish:   https://lab.<ip-wsl>.nip.io
-Mailpit: http://<ip-wsl>:8025
-```
-
-**Apagado**
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1 -Down
-```
-
 **Estado del laboratorio**
 
 | Recurso | Ruta / valor |
 | --- | --- |
-| Datos y configuración | `/opt/phishingclub/{data,config}` dentro de WSL |
-| Compose | `/opt/phishingclub/docker-compose.wsl.yml` |
-| Certificados | `data/certs/own-managed/lab.<ip>.nip.io/` |
-| Dominio | `lab.<ip>.nip.io` con certificado self-signed |
+| Datos y configuración | `./data` y `./config` |
+| Compose | `docker-compose.lab.yml` |
+| Certificados | `data/certs/own-managed/lab.127.0.0.1.nip.io/` |
+| Dominio | `lab.127.0.0.1.nip.io` |
 | SMTP | Mailpit, `mailpit:1025` (sin auth) |
 | Config SMTP | `Mailpit lab` |
-| UI Mailpit | `http://<ip-wsl>:8025` |
-
-La IP de WSL cambia al reiniciar WSL/Windows: vuelve a ejecutar el script y el
-dominio y el certificado se regeneran solos. La copia de `data/` en Windows
-queda como respaldo previo; el laboratorio vive en `/opt/phishingclub`.
+| UI Mailpit | `http://localhost:8025` |
 
 **Pasos en el panel**
 
@@ -276,7 +297,7 @@ queda como respaldo previo; el laboratorio vive en `/opt/phishingclub`.
    - Email: el anterior
    - Landing page: **Jovyweb - Nueva contraseña**
    - After landing page: **Jovyweb - Caíste**
-   - Domain: `lab.<ip-wsl>.nip.io`
+   - Domain: `lab.127.0.0.1.nip.io`
    - SMTP: **Mailpit lab**
    - Identificadores: `id` y `state`
    - Marcar como usable
@@ -285,15 +306,34 @@ queda como respaldo previo; el laboratorio vive en `/opt/phishingclub`.
 4. Abrir Mailpit, clic en el enlace, escribir datos falsos y confirmar que
    aparece "Jovyweb - Caíste" y que el reporte registra *submitted*.
 
-**Alternativa:** detener `ppme-service` y publicar 443 con
-`docker-compose.lab.yml` en Docker Desktop. Requiere PowerShell como
-administrador y corta el servicio de perfiles de impresora mientras dure la
-prueba.
+Si `SaveSubmittedData` está activo, la app guarda lo que se escriba en el
+formulario, incluidas contraseñas. Para concienciación déjalo desactivado o
+purga los datos al terminar.
+
+## Alternativa WSL
+
+Sin detener Zebra, el stack corre en Docker dentro de Debian (WSL2), que tiene
+su propia pila de red:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\lab-wsl.ps1 -Down
+```
+
+Diferencias:
+
+- Contenedores en `/opt/phishingclub` dentro de WSL; no aparecen en Docker
+  Desktop porque usan otro engine (`/usr/bin/docker`, contexto `default`).
+- Dominio `lab.<ip-wsl>.nip.io`, con IP variable; el script regenera dominio y
+  certificado en cada arranque.
+- La tarea programada `PhishingClubLabKeepalive` mantiene viva la VM; sin ella
+  WSL se apaga por inactividad y los contenedores reinician.
 
 ## Limitaciones de este entorno
 
-- Los puertos `8080`/`8443` alteran las URLs que genera la aplicación. Sirve para
-  preparar plantillas, landings y formación, no para enviar correo real.
+- Sin `443` (modo `docker-compose.local.yml`), las URLs que genera la aplicación
+  no coinciden con los puertos publicados. Sirve para preparar plantillas,
+  landings y formación, no para enviar correo real.
 - El envío a empleados requiere dominio propio, DNS, TLS válido, configuración
   de URL pública y un remitente SMTP/API autorizado.
 - Para el stack de desarrollo completo (SMTP local, MITMProxy, DNS de pruebas) se
