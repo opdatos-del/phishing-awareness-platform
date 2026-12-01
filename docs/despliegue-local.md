@@ -48,8 +48,8 @@ services:
       - phishingclub-data:/app/data
       - ./data/certs/own-managed:/app/data/certs/own-managed
     ports:
-      - "127.0.0.1:80:8080"
-      - "127.0.0.1:443:8443"
+      - "10.110.110.19:80:8080"
+      - "10.110.110.19:443:8443"
       - "127.0.0.1:8000:8000"
     networks:
       - phishingclub
@@ -96,7 +96,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\desktop-lab.ps
 
 El script:
 1. detiene `ppme-service` (pide UAC),
-2. genera el certificado self-signed de `lab.127.0.0.1.nip.io` si falta,
+2. genera el certificado self-signed de `lab.10.110.110.19.nip.io` si falta,
 3. levanta `phishingclub` y `mailpit` con el compose del laboratorio.
 
 Apagado (baja el stack y reactiva Zebra):
@@ -113,7 +113,7 @@ El proyecto se llama `phishingclub` para no mezclarse con los contenedores
 | Servicio | URL | Notas |
 | --- | --- | --- |
 | Panel de administración | `https://localhost:8000` | Certificado autofirmado; aceptar la excepción |
-| Phishing (laboratorio) | `https://lab.127.0.0.1.nip.io` | Puerto 443; 404 en la raíz es normal |
+| Phishing (laboratorio) | `https://lab.10.110.110.19.nip.io` | Puerto 443 en LAN; 404 en la raíz es normal |
 | Phishing HTTP | `http://localhost:8080` | Sin TLS, para pruebas puntuales |
 | Phishing HTTPS | `https://localhost:8443` | Certificado del dominio configurado |
 | Mailpit | `http://localhost:8025` | Buzón de laboratorio |
@@ -126,6 +126,39 @@ docker logs phishingclub | Select-String -Pattern "Username|Password"
 
 Cámbialas en el primer inicio de sesión. No las guardes en documentación ni en
 el repositorio.
+
+## Compartir en LAN
+
+El laboratorio se comparte con compañeros en la misma red:
+
+- `10.110.110.19:443` → servidor de phishing. Dominio
+  `lab.10.110.110.19.nip.io` (resuelve a la IP privada por DNS público).
+- `8000` (admin) y `8025` (Mailpit) siguen solo en `127.0.0.1`.
+- Regla de firewall `Phishing Club Lab 443` para perfiles Dominio/Privada:
+
+```powershell
+# crear (admin)
+New-NetFirewallRule -DisplayName "Phishing Club Lab 443" -Direction Inbound `
+  -Protocol TCP -LocalPort 443 -Action Allow -Profile Domain,Private
+
+# quitar al terminar
+Remove-NetFirewallRule -DisplayName "Phishing Club Lab 443"
+```
+
+El certificado del dominio LAN es self-signed: los compañeros deben aceptar la
+excepción. Si `nip.io` está bloqueado por el DNS corporativo o hay aislamiento
+de VLAN, no cargará; diagnóstico en su equipo:
+
+```powershell
+Resolve-DnsName lab.10.110.110.19.nip.io
+Test-NetConnection 10.110.110.19 -Port 443
+```
+
+Los enlaces son por destinatario (`?id=<campaignRecipientID>`). Compartir un
+único enlace atribuye todos los eventos a esa persona; para métricas reales,
+generar un enlace por participante.
+
+Al terminar, cerrar el puerto y volver el compose a `127.0.0.1:443`.
 
 ## Datos persistentes
 
@@ -173,9 +206,9 @@ docker cp phishingclub:/app/data $env:TEMP\pc-data
 
 ## Certificado del laboratorio
 
-El dominio `lab.127.0.0.1.nip.io` resuelve a `127.0.0.1` por DNS público, sin
+El dominio `lab.10.110.110.19.nip.io` resuelve a `127.0.0.1` por DNS público, sin
 editar `hosts`. El certificado es self-signed, dura 30 días y vive en
-`data/certs/own-managed/lab.127.0.0.1.nip.io/` como `cert.pem` y `cert.key`
+`data/certs/own-managed/lab.10.110.110.19.nip.io/` como `cert.pem` y `cert.key`
 (bind mount sobre el volumen).
 
 El navegador mostrará aviso de certificado. Brave puede bloquear directamente el
@@ -186,7 +219,7 @@ Regenerarlo:
 
 ```powershell
 wsl -d Debian -u root -- bash /mnt/c/<ruta-al-repo>/local/scripts/make-cert.sh `
-  lab.127.0.0.1.nip.io /mnt/c/<ruta-al-repo>/data/certs/own-managed/lab.127.0.0.1.nip.io
+  lab.10.110.110.19.nip.io /mnt/c/<ruta-al-repo>/data/certs/own-managed/lab.10.110.110.19.nip.io
 ```
 
 Phishing Club cachea los certificados al arrancar; reinicia el contenedor
@@ -251,6 +284,8 @@ Se conserva el clon del login de Jovyweb usado en el último laboratorio:
 | --- | --- |
 | `local/pages/jovyweb-nueva-contrasena.html` | Landing en formato Phishing Club (`{{.URL}}`, imágenes como `__ASSET_*__`) |
 | `local/pages/jovyweb-caiste.html` | Página After: aviso de simulación y guía para detectar phishing |
+| `local/pages/terminal-lock.html` | Consola falsa que "ejecuta" comandos de reconocimiento y exfiltración |
+| `local/pages/modal-storm.html` | Bombardeo de modales de Windows sobre un escritorio simulado |
 | `local/pages/assets/login-background.webp` | Fondo original |
 | `local/pages/assets/nino-jovy.webp` | Mascota original |
 | `local/scripts/import-jovyweb-page.ps1` | Inlinea las imágenes y crea la página vía API |
@@ -289,6 +324,56 @@ Detalles de comportamiento:
 - Las imágenes son material de marca de la organización: uso interno, no
   redistribuir.
 
+### Terminal
+
+`Jovyweb - Terminal` simula una consola de Windows que ejecuta reconocimiento y
+"exfiltración": `whoami`, `hostname`, `systeminfo`, `wmic logicaldisk`,
+`net use`, `dir`, `tar` y un `curl` a `10.20.30.40`, con barras de progreso y un
+cierre "SESIÓN BLOQUEADA".
+
+- Cifras plausibles para una laptop corporativa: 16 GB de RAM, disco de 238 GB
+  con 41 GB libres y una transferencia de 742.6 MB en 318 archivos.
+- Es solo texto: no ejecuta comandos, no lee archivos y no hace peticiones de
+  red. Los nombres de archivo y el host son ficticios.
+- La consola arranca sola al cargar; el fullscreen entra en el primer clic o
+  tecla (por ejemplo al enfocar el campo de contraseña). Un enlace de correo no
+  puede abrir fullscreen por sí solo: el navegador exige interacción dentro de
+  la página y un clic sintético no cuenta. Esc, F11 y Alt+F4 siguen funcionando.
+- El campo `password` hace `POST` a `{{.URL}}` y registra *submitted*.
+- Es la variante más agresiva: simular exfiltración asusta y puede generar
+  reportes reales al helpdesk. Úsala con autorización explícita y aviso previo a
+  RR. HH.; conviene medir cuántos reportan en vez de cuántos caen.
+
+### Bombardeo de modales (modal storm)
+
+`Jovyweb - Modal storm` simula un escritorio corporativo invadido: **1000 modales**
+con aspecto nativo de Windows 11 (tipografía Segoe UI, barra de título, iconos de
+sistema, botones Aceptar/Cancelar) en **posiciones aleatorias** por toda la
+pantalla.
+
+- Mensajes sobrios y creíbles: Seguridad de Windows, Microsoft Defender, Windows
+  Update, UAC, BitLocker, Escritorio remoto, Centro de sincronización y
+  directivas de grupo.
+- Mezcla de formatos: avisos con Aceptar/Cancelar, diálogos de **carga y
+  transferencia** ("Copiando 318 elementos", "Clonando perfil de usuario",
+  "Enviando datos a 10.20.30.40", "Extrayendo credenciales"), spinners de
+  sincronización y listas de archivos copiados. Los de progreso solo muestran
+  Cancelar, como en Windows.
+- Sin barra de tareas, sin glitches ni efectos de película; fondo con wallpaper
+  corporativo tenue.
+- El panel de credenciales aparece al final, unos segundos después del último
+  modal, con el mismo estilo nativo.
+- Al mover el mouse se oculta el cursor al instante. El fullscreen y el Pointer
+  Lock no se pueden activar solo con movimiento: el navegador exige un gesto.
+  Al primer clic o tecla se pide fullscreen, acelera el bombardeo y retiene el
+  puntero 15 s; después el cursor vuelve solo. Esc sale en cualquier momento.
+- Aparición lenta y con jitter: un modal cada 80–160 ms (~2 minutos para 1000).
+  Al acelerar pasa a 8 cada 25 ms (~3 s).
+- 1000 ventanas es pesado a propósito: en equipos modestos puede notarse lento.
+  El total se ajusta en la constante `total` del script.
+- Es la variante más alarmante: simula bloqueo y robo de sesión. Requiere
+  autorización explícita, aviso a RR. HH. y un After claro.
+
 ## Destinatarios
 
 El grupo **Lab 07092026 - jovycandy.com** contiene los 160 destinatarios del CSV
@@ -321,8 +406,8 @@ página "Caíste".
 | Datos | volumen `phishingclub-data` |
 | Configuración | `./config` |
 | Compose | `docker-compose.lab.yml` |
-| Certificados | `data/certs/own-managed/lab.127.0.0.1.nip.io/` |
-| Dominio | `lab.127.0.0.1.nip.io` |
+| Certificados | `data/certs/own-managed/lab.10.110.110.19.nip.io/` |
+| Dominio | `lab.10.110.110.19.nip.io` |
 | SMTP | Mailpit, `mailpit:1025` (sin auth) |
 | Config SMTP | `Mailpit lab` |
 | UI Mailpit | `http://localhost:8025` |
@@ -340,7 +425,7 @@ página "Caíste".
    - Email: el anterior
    - Landing page: **Jovyweb - Nueva contraseña**
    - After landing page: **Jovyweb - Caíste**
-   - Domain: `lab.127.0.0.1.nip.io`
+   - Domain: `lab.10.110.110.19.nip.io`
    - SMTP: **Mailpit lab**
    - Identificadores: `id` y `state`
    - Marcar como usable
@@ -367,6 +452,42 @@ Mailpit exige STARTTLS: el compose le monta un certificado en
 - Campaña pausada después para no seguir enviando al buzón local.
 - `SaveSubmittedData=false`: se registra el evento *submitted* sin guardar los
   valores escritos.
+- Terminal validada: GET devuelve la consola y el POST devuelve la página After.
+- Modal storm validada: GET devuelve el escritorio con modales y el POST devuelve
+  la página After.
+
+## Reporte por campaña
+
+`local/scripts/campaign-report.ps1` exporta el detalle por destinatario y un
+resumen de la campaña:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\campaign-report.ps1 `
+  -CampaignId "<uuid>" -Username admin -Password "<tu-password>"
+```
+
+Opcional `-OutFile "<ruta.csv>"`; por defecto escribe
+`campaign-report-<id>.csv` en el directorio actual.
+
+**Columnas del CSV**: correo, nombre, apellido, departamento, enviado y fecha,
+leído, clic y fecha, IP y user-agent del clic, formulario enviado y fecha,
+reportado, formación y el último evento notable.
+
+**Resumen en consola**: total, porcentaje de clic, porcentaje de formulario
+enviado y porcentaje de reportados, más la lista de quiénes enviaron el
+formulario.
+
+Criterios:
+
+- **Clic** = `page_visited` (incluye before/after). Revisa `ClickUserAgent` e IP
+  para descartar escáneres corporativos.
+- **Formulario** = `submitted_data`. Es el “cayó” real.
+- **Leído** = pixel; poco fiable.
+- **Reportado** = evento `reported`, si el buzón de reporte está configurado.
+
+El script se autentica con tu usuario, usa una cookie temporal y no guarda
+credenciales. El CSV contiene datos personales: está excluido de git
+(`campaign-report-*.csv`) y debe borrarse al terminar el reporte.
 
 ## Alternativa WSL
 

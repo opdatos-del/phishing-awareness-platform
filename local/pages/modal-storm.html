@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jovyweb - Alerta de seguridad</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;overflow:hidden;background:#06101f;}
+.desktop{position:fixed;inset:0;overflow:hidden;}
+.wall{position:absolute;inset:0;background:
+  radial-gradient(58% 52% at 26% 40%,rgba(9,86,168,.55) 0%,rgba(9,86,168,0) 64%),
+  radial-gradient(46% 42% at 76% 68%,rgba(255,212,0,.16) 0%,rgba(255,212,0,0) 62%),
+  radial-gradient(40% 36% at 64% 22%,rgba(56,132,220,.32) 0%,rgba(56,132,220,0) 62%),
+  linear-gradient(145deg,#071528 0%,#0c2a52 50%,#081527 100%);}
+.wall::after{content:"JOVYWEB";position:absolute;right:6vw;bottom:5vh;font-size:clamp(40px,7vw,92px);font-weight:700;letter-spacing:6px;color:rgba(255,255,255,.055);}
+.desktop .dim{position:absolute;inset:0;background:rgba(4,10,18,.28);}
+.stage{position:absolute;inset:0;overflow:hidden;}
+.dlg{position:absolute;width:430px;max-width:calc(100vw - 24px);background:#f3f3f3;color:#1b1b1b;border:1px solid #d7d7d7;border-radius:8px;box-shadow:0 8px 26px rgba(0,0,0,.26),0 1px 2px rgba(0,0,0,.16);overflow:hidden;animation:appear .1s ease-out;}
+@keyframes appear{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+.dlg.narrow{width:390px;}
+.dlg .titlebar{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 12px;background:#f3f3f3;border-bottom:1px solid #e1e1e1;}
+.dlg .titlebar .ico{width:16px;height:16px;flex:0 0 auto;display:block;}
+.dlg .titlebar .t{font-size:12px;font-weight:600;color:#1b1b1b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dlg .titlebar .x{margin-left:auto;color:#5f6368;font-size:11px;line-height:1;}
+.dlg .content{display:flex;gap:14px;padding:20px 22px 6px;}
+.dlg .content .bigico{width:32px;height:32px;flex:0 0 auto;margin-top:1px;}
+.dlg .content .text{font-size:13px;line-height:1.55;color:#1b1b1b;min-width:0;}
+.dlg .content .text .head{font-size:15px;font-weight:600;margin-bottom:6px;color:#1b1b1b;}
+.dlg .content .text .sub{color:#5f6368;font-size:12px;}
+.dlg .progress{margin:12px 22px 0 68px;height:6px;background:#e1e1e1;border-radius:3px;overflow:hidden;position:relative;}
+.dlg .progress i{display:block;height:100%;width:100%;background:#0f6cbd;transform:scaleX(0);transform-origin:left;animation:fill var(--dur,2s) linear forwards;}
+.dlg .progress.indet i{width:30%;transform:none;animation:indet 1.2s ease-in-out infinite;}
+@keyframes fill{to{transform:scaleX(1)}}
+@keyframes indet{0%{margin-left:-30%}100%{margin-left:100%}}
+.dlg .status{margin:6px 22px 0 68px;font-size:11.5px;color:#5f6368;display:flex;align-items:center;gap:7px;}
+.spinner{width:12px;height:12px;border:2px solid #cfcfcf;border-top-color:#0f6cbd;border-radius:50%;animation:spin .8s linear infinite;flex:0 0 auto;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.filelist{margin:10px 22px 0 68px;background:#fff;border:1px solid #dcdcdc;border-radius:4px;padding:6px 8px;max-height:78px;overflow:hidden;font-family:"Cascadia Mono","Consolas",monospace;font-size:10.5px;color:#444;line-height:1.55;}
+.filelist div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dlg .footer{display:flex;justify-content:flex-end;gap:8px;padding:18px 22px 18px;}
+.dlg .btn{min-width:92px;height:30px;line-height:28px;text-align:center;padding:0 12px;border-radius:4px;font-size:12px;font-weight:400;background:#fbfbfb;color:#1b1b1b;border:1px solid #d1d1d1;}
+.dlg .btn.default{border-color:#8a8886;}
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.35);z-index:5000;}
+.overlay.show{display:flex;}
+.lock{width:470px;max-width:calc(100vw - 32px);background:#f3f3f3;color:#1b1b1b;border:1px solid #d7d7d7;border-radius:8px;box-shadow:0 18px 60px rgba(0,0,0,.45);overflow:hidden;}
+.lock .titlebar{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-bottom:1px solid #e1e1e1;font-size:12px;font-weight:600;}
+.lock .titlebar .ico{width:16px;height:16px;}
+.lock .content{display:flex;gap:14px;padding:20px 24px 4px;}
+.lock .content .bigico{width:32px;height:32px;flex:0 0 auto;}
+.lock .content .text{font-size:13px;line-height:1.55;}
+.lock .content .text .head{font-size:15px;font-weight:600;margin-bottom:6px;}
+.lock .who{display:block;margin:6px 0 12px;font-size:12px;color:#5f6368;}
+.lock input{width:100%;height:32px;padding:0 10px;background:#fff;border:1px solid #b9b9b9;border-radius:4px;font-family:inherit;font-size:13px;color:#1b1b1b;outline:none;}
+.lock input:focus{border-color:#0f6cbd;box-shadow:0 0 0 1px #0f6cbd inset;}
+.lock .footer{display:flex;justify-content:flex-end;gap:8px;padding:18px 24px;}
+.lock .btn{min-width:96px;height:30px;line-height:28px;text-align:center;padding:0 12px;border-radius:4px;font-size:12px;background:#fbfbfb;border:1px solid #d1d1d1;color:#1b1b1b;}
+.lock .btn.accent{background:#0f6cbd;border-color:#0f6cbd;color:#fff;}
+.lock .btn.accent:disabled{opacity:.5;}
+.lock .footnote{padding:0 24px 16px;font-size:10.5px;color:#777;}
+body.locked,body.locked *{cursor:none !important;}
+body.cursor-hidden,body.cursor-hidden *{cursor:none !important;}
+@media(max-width:520px){.dlg{width:calc(100vw - 24px);}.dlg .content{padding:16px 16px 4px;}.dlg .footer{padding:14px 16px;}.dlg .progress,.dlg .status,.filelist{margin-left:62px;}}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 32 32"><path fill="#0f6cbd" d="M16 2 3 7.5v8.9c0 7 5.1 13.2 13 15.6 7.9-2.4 13-8.6 13-15.6V7.5L16 2z"/><path fill="#fff" d="M14 8h4v11h-4zM14 21.5h4v4h-4z"/></symbol>
+  <symbol id="i-error" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#c42b1c"/><path fill="#fff" d="M14 8h4v11h-4zM14 21.5h4v4h-4z"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 32 32"><path fill="#f7b500" d="M16 3 1.5 28h29L16 3z"/><path fill="#1b1b1b" d="M14.4 11h3.2l-.4 9h-2.4l-.4-9zM14.4 22h3.2v3.2h-3.2z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#0f6cbd"/><path fill="#fff" d="M14.5 13h3v11h-3zM14.5 8h3v3h-3z"/></symbol>
+  <symbol id="i-uac" viewBox="0 0 32 32"><path fill="#0f6cbd" d="M16 2 3 7.5v8.9c0 7 5.1 13.2 13 15.6 7.9-2.4 13-8.6 13-15.6V7.5L16 2z"/><path fill="#ffd400" d="M16 7 7 11v5.5c0 5.1 3.8 9.6 9 11.4 5.2-1.8 9-6.3 9-11.4V11l-9-4z"/><path fill="#1b1b1b" d="M14.6 11.5h2.8l-.3 7h-2.2l-.3-7zM14.6 20h2.8v2.8h-2.8z"/></symbol>
+</svg>
+
+<div class="desktop">
+  <div class="wall"></div>
+  <div class="dim"></div>
+  <div class="stage" id="stage"></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <form class="lock" id="lockform" method="POST" action="{{.URL}}">
+    <div class="titlebar">
+      <svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-shield"></use></svg>
+      <span>Seguridad de Windows</span>
+    </div>
+    <div class="content">
+      <svg class="bigico" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-shield"></use></svg>
+      <div class="text">
+        <div class="head">Se requiere tu contraseña</div>
+        Se detectó actividad no autorizada y el acceso quedó bloqueado.
+        <span class="who">Cuenta: {{.Email}}</span>
+        Introduce tu contraseña de Windows para detener el proceso y restaurar el acceso.
+        <div style="margin-top:12px"><input id="password" name="password" type="password" autocomplete="off" placeholder="Contraseña" aria-label="Contraseña"></div>
+      </div>
+    </div>
+    <div class="footer">
+      <span class="btn">Cancelar</span>
+      <button class="btn accent" id="go" type="submit" disabled>Aceptar</button>
+    </div>
+    <div class="footnote">Jovyweb Endpoint Protection · equipo {{.FirstName}}</div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById("stage");
+  var overlay = document.getElementById("overlay");
+  var form = document.getElementById("lockform");
+  var input = document.getElementById("password");
+  var go = document.getElementById("go");
+  var fast = false;
+  var locked = false;
+
+  var ICON_IDS = { shield: "i-shield", error: "i-error", warning: "i-warning", info: "i-info", uac: "i-uac" };
+
+  var files = [
+    "C:\\Users\\abraham\\Documents\\Nomina_diciembre.xlsx",
+    "C:\\Users\\abraham\\Documents\\Clientes_2025.csv",
+    "C:\\Users\\abraham\\Documents\\Presupuesto_Q1.xlsx",
+    "C:\\Users\\abraham\\Desktop\\Contratos\\NDA_2026.pdf",
+    "C:\\Users\\abraham\\AppData\\Local\\Microsoft\\Outlook\\perfil.ost",
+    "C:\\Users\\abraham\\AppData\\Roaming\\Microsoft\\Credentials\\creds.dat",
+    "C:\\Users\\abraham\\AppData\\Local\\Google\\Chrome\\Cookies"
+  ];
+
+  var dialogs = [
+    { icon: "shield", t: "Seguridad de Windows", h: "Verificación adicional requerida", b: "Inicia sesión de nuevo para confirmar tu identidad en este dispositivo.", mode: "progress", status: "Comprobando estado de la cuenta" },
+    { icon: "warning", t: "Microsoft Defender", h: "Amenaza detectada", b: "Defender encontró actividad sospechosa y puso el proceso en cuarentena.", mode: "progress", status: "Analizando 318 archivos · 42%" },
+    { icon: "error", t: "Windows Update", h: "No se pudieron instalar las actualizaciones", b: "Error 0x80244022. El equipo volverá a intentarlo automáticamente." },
+    { icon: "info", t: "Centro de sincronización", h: "Sincronización pendiente", b: "No se pudieron sincronizar 3 elementos con OneDrive corporativo." },
+    { icon: "uac", t: "Control de cuentas de usuario", h: "¿Quieres permitir que esta aplicación haga cambios?", b: "Origen: actualización de directiva de seguridad de Jovyweb.", mode: "spinner", status: "Aplicando directiva…" },
+    { icon: "error", t: "Outlook", h: "No se puede conectar al servidor", b: "Se perdió la conexión con el buzón. Reintentando en segundo plano." },
+    { icon: "shield", t: "Administrador de credenciales", h: "Credenciales restablecidas", b: "Las credenciales almacenadas de este equipo se restablecieron por seguridad." },
+    { icon: "warning", t: "BitLocker", h: "Error al validar la clave de recuperación", b: "No se pudo validar la clave del volumen del sistema." },
+    { icon: "info", t: "Directiva de grupo", h: "Nuevas restricciones aplicadas", b: "Se aplicaron restricciones de seguridad al inicio de sesión." },
+    { icon: "error", t: "Escritorio remoto", h: "Sesión iniciada desde otro dispositivo", b: "Se abrió una sesión remota en este equipo desde la red corporativa." },
+    { icon: "shield", t: "Seguridad de Windows", h: "Protección en tiempo real desactivada", b: "Otro programa administra la protección contra amenazas en este equipo." },
+    { icon: "warning", t: "Soporte de TI", h: "Verificación de identidad", b: "Un técnico necesita confirmar tu cuenta para completar la revisión." },
+    { icon: "info", t: "Copiando archivos", h: "Copiando 318 elementos", b: "C:\\Users\\abraham\\Documents → 10.20.30.40", mode: "progress", status: "742.6 MB de 742.6 MB · 18.4 MB/s" },
+    { icon: "shield", t: "Clonando perfil de usuario", h: "Duplicando perfil de Abraham", b: "Perfil, preferencias y credenciales.", mode: "progress", status: "Perfil 68% · 214 de 318 archivos" },
+    { icon: "warning", t: "Enviando datos", h: "Transferencia en curso", b: "Subiendo paquete a 10.20.30.40:8443", mode: "progress", status: "Subiendo 318 archivos · 41.2 MB/s" },
+    { icon: "info", t: "Sincronizando buzón", h: "Conectando con el servidor de correo", b: "Se está sincronizando el buzón y los contactos.", mode: "spinner", status: "Esperando respuesta del servidor…" },
+    { icon: "error", t: "Transferencia interrumpida", h: "No se pudo completar el envío", b: "Se reintentará automáticamente en 30 segundos.", mode: "list" },
+    { icon: "shield", t: "Extrayendo credenciales", h: "Leyendo el Administrador de credenciales", b: "Se encontraron 14 entradas guardadas.", mode: "progress", status: "14 de 14 entradas leídas" },
+    { icon: "info", t: "Analizando red", h: "Buscando dispositivos", b: "Escaneando 192.168.1.0/24", mode: "spinner", status: "9 dispositivos encontrados…" },
+    { icon: "warning", t: "Cifrando documentos", h: "Protegiendo archivos", b: "Se están cifrando documentos personales.", mode: "progress", status: "84 de 318 archivos" },
+    { icon: "error", t: "Copia de seguridad", h: "Puntos de restauración eliminados", b: "No se puede restaurar el sistema a un estado anterior." },
+    { icon: "info", t: "Exportando sesiones", h: "Copiando cookies y tokens", b: "Se exportaron 6 sesiones activas del navegador.", mode: "progress", status: "6 de 6 sesiones exportadas" },
+    { icon: "shield", t: "Seguridad de Windows", h: "Sesión duplicada", b: "Tu cuenta está activa en otro equipo de la red.", mode: "spinner", status: "Esperando confirmación…" },
+    { icon: "warning", t: "Transferencia de datos", h: "Enviando 742.6 MB", b: "Destino: 10.20.30.40:8443", mode: "progress", status: "742.6 MB · velocidad 18.4 MB/s" }
+  ];
+
+  function svgIcon(name, cls) {
+    return '<svg class="' + cls + '" viewBox="0 0 32 32" aria-hidden="true"><use href="#' + ICON_IDS[name] + '"></use></svg>';
+  }
+
+  function addDialog(i, forced) {
+    var data = forced ? dialogs[0] : dialogs[i % dialogs.length];
+    var mode = forced ? "dialog" : (data.mode || "dialog");
+    var el = document.createElement("div");
+    var narrow = !forced && Math.random() < 0.3;
+    el.className = "dlg" + (narrow ? " narrow" : "");
+
+    var body = "";
+    if (mode === "progress") {
+      body = '<div class="progress' + (Math.random() < 0.25 ? " indet" : "") + '"><i></i></div>' +
+             '<div class="status">' + (Math.random() < 0.3 ? '<span class="spinner"></span>' : '') + '</div>';
+    } else if (mode === "spinner") {
+      body = '<div class="status"><span class="spinner"></span></div>';
+    } else if (mode === "list") {
+      body = '<div class="filelist">' + files.map(function (f) { return "<div>" + f + "</div>"; }).join("") + '</div>';
+    }
+
+    el.innerHTML =
+      '<div class="titlebar">' +
+        svgIcon(data.icon, "ico") +
+        '<span class="t"></span><span class="x">&#10005;</span>' +
+      '</div>' +
+      '<div class="content">' +
+        svgIcon(data.icon, "bigico") +
+        '<div class="text"><div class="head"></div><div class="body"></div></div>' +
+      '</div>' + body +
+      '<div class="footer">' +
+        (mode === "dialog" ? '<span class="btn">Cancelar</span><span class="btn default">Aceptar</span>' : '<span class="btn">Cancelar</span>') +
+      '</div>';
+
+    el.querySelector(".t").textContent = data.t;
+    el.querySelector(".head").textContent = data.h;
+    el.querySelector(".body").textContent = data.b;
+    if (mode === "progress" || mode === "spinner") {
+      var status = el.querySelector(".status");
+      if (status) {
+        status.appendChild(document.createTextNode(data.status || (data.p || "")));
+      }
+      var bar = el.querySelector(".progress i");
+      if (bar) {
+        if (i > 120) {
+          bar.style.animation = "none";
+          bar.style.transform = "scaleX(.86)";
+        } else {
+          bar.style.setProperty("--dur", (1.8 + Math.random() * 3.2).toFixed(2) + "s");
+        }
+      }
+    }
+    if (i > 60) { el.style.animation = "none"; }
+    stage.appendChild(el);
+
+    var w = narrow ? 390 : 430;
+    var estimateH = 210;
+    var maxX = Math.max(8, stage.clientWidth - w - 8);
+    var maxY = Math.max(8, stage.clientHeight - estimateH - 8);
+    el.style.left = Math.floor(Math.random() * maxX) + "px";
+    el.style.top = Math.floor(Math.random() * maxY) + "px";
+    el.style.zIndex = 10 + i;
+  }
+
+  var cursorHidden = false;
+  var hideTimer = null;
+  var lastX = null;
+  var lastY = null;
+
+  function hideCursor() {
+    if (cursorHidden) { return; }
+    cursorHidden = true;
+    document.body.classList.add("cursor-hidden");
+    if (hideTimer) { clearTimeout(hideTimer); }
+    hideTimer = setTimeout(showCursor, 20000);
+  }
+
+  function showCursor() {
+    if (!cursorHidden) { return; }
+    cursorHidden = false;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    document.body.classList.remove("cursor-hidden");
+  }
+
+  function requestLock() {
+    if (locked) { return; }
+    locked = true;
+    hideCursor();
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+    }
+    if (document.body.requestPointerLock) {
+      try {
+        var p = document.body.requestPointerLock();
+        if (p && typeof p.catch === "function") { p.catch(function () {}); }
+      } catch (e) {}
+      setTimeout(function () {
+        if (document.pointerLockElement) { document.exitPointerLock(); }
+      }, 15000);
+    } else {
+      document.body.classList.add("locked");
+      setTimeout(function () { document.body.classList.remove("locked"); }, 15000);
+    }
+  }
+
+  document.addEventListener("pointerlockchange", function () {
+    var on = !!document.pointerLockElement;
+    document.body.classList.toggle("locked", on);
+    if (!on) { showCursor(); }
+  });
+
+  // El movimiento no da permiso de fullscreen, pero sí permite ocultar el
+  // cursor. Se intenta fullscreen igualmente como best-effort.
+  document.addEventListener("mousemove", function (e) {
+    if (lastX === null) { lastX = e.clientX; lastY = e.clientY; return; }
+    var dx = e.clientX - lastX;
+    var dy = e.clientY - lastY;
+    if (dx * dx + dy * dy < 144) { return; }
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (cursorHidden) { return; }
+    hideCursor();
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+    }
+  }, true);
+
+  function storm() {
+    var total = 1000;
+    var spawned = 0;
+
+    function showOverlay() {
+      overlay.classList.add("show");
+      input.focus();
+    }
+
+    function spawnBatch() {
+      var batch = fast ? 8 : 1;
+      for (var k = 0; k < batch && spawned < total; k++) {
+        spawned++;
+        addDialog(spawned);
+        if (spawned > 200) {
+          var last = stage.lastElementChild;
+          if (last) { last.style.boxShadow = "0 2px 8px rgba(0,0,0,.18)"; }
+        }
+      }
+      if (spawned < total) {
+        setTimeout(spawnBatch, fast ? 25 : 80 + Math.random() * 80);
+        return;
+      }
+      addDialog(spawned + 1, true);
+      setTimeout(showOverlay, fast ? 900 : 3200);
+    }
+    setTimeout(spawnBatch, 120);
+  }
+
+  function speedUp() {
+    if (!fast) {
+      fast = true;
+      requestLock();
+    }
+  }
+
+  document.addEventListener("pointerdown", speedUp, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { return; }
+    speedUp();
+  }, true);
+
+  input.addEventListener("input", function () {
+    go.disabled = input.value.length === 0;
+  });
+  form.addEventListener("submit", function () {
+    go.disabled = true;
+    if (document.pointerLockElement) { document.exitPointerLock(); }
+  });
+
+  storm();
+})();
+</script>
+</body>
+</html>

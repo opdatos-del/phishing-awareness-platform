@@ -22,8 +22,8 @@ services:
       - phishingclub-data:/app/data
       - ./data/certs/own-managed:/app/data/certs/own-managed
     ports:
-      - "127.0.0.1:80:8080"
-      - "127.0.0.1:443:8443"
+      - "10.110.110.19:80:8080"
+      - "10.110.110.19:443:8443"
       - "127.0.0.1:8000:8000"
     networks:
       - phishingclub
