@@ -2,34 +2,51 @@
 # https://<dominio> funcionen. Requiere detener Zebra PPMe (lo hace
 # local/scripts/desktop-lab.ps1).
 #
+# Los puertos se publican solo en 127.0.0.1: el laboratorio es de auto-prueba y
+# no debe quedar accesible desde la LAN.
+#
+# Los datos viven en un volumen Docker (no en un bind mount de Windows) porque
+# SQLite sobre el bind mount de Docker Desktop pierde escrituras y bloquea el
+# archivo para el host.
+#
 # Uso manual:
 #   docker compose -p phishingclub -f docker-compose.lab.yml up -d
 services:
   phishingclub:
     image: ghcr.io/phishingclub/phishingclub:latest
     container_name: phishingclub
-    restart: unless-stopped
+    restart: always
     init: true
     volumes:
       - ./config:/app/config
-      - ./data:/app/data
+      - phishingclub-data:/app/data
+      - ./data/certs/own-managed:/app/data/certs/own-managed
     ports:
-      - "80:8080"
-      - "443:8443"
-      - "8000:8000"
+      - "127.0.0.1:80:8080"
+      - "127.0.0.1:443:8443"
+      - "127.0.0.1:8000:8000"
     networks:
       - phishingclub
 
   mailpit:
     image: axllent/mailpit:latest
     container_name: lab-mailpit
-    restart: unless-stopped
+    restart: always
+    environment:
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/cert.key
+    volumes:
+      - ./config/certs/mailpit:/certs:ro
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
       - phishingclub
 
 networks:
   phishingclub:
     driver: bridge
+
+volumes:
+  phishingclub-data:
+    name: phishingclub-data

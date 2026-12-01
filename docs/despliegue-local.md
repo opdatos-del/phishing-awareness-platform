@@ -41,31 +41,41 @@ services:
   phishingclub:
     image: ghcr.io/phishingclub/phishingclub:latest
     container_name: phishingclub
-    restart: unless-stopped
+    restart: always
     init: true
     volumes:
       - ./config:/app/config
-      - ./data:/app/data
+      - phishingclub-data:/app/data
+      - ./data/certs/own-managed:/app/data/certs/own-managed
     ports:
-      - "80:8080"
-      - "443:8443"
-      - "8000:8000"
+      - "127.0.0.1:80:8080"
+      - "127.0.0.1:443:8443"
+      - "127.0.0.1:8000:8000"
     networks:
       - phishingclub
 
   mailpit:
     image: axllent/mailpit:latest
     container_name: lab-mailpit
-    restart: unless-stopped
+    restart: always
+    environment:
+      MP_SMTP_TLS_CERT: /certs/cert.pem
+      MP_SMTP_TLS_KEY: /certs/cert.key
+    volumes:
+      - ./config/certs/mailpit:/certs:ro
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
       - phishingclub
 
 networks:
   phishingclub:
     driver: bridge
+
+volumes:
+  phishingclub-data:
+    name: phishingclub-data
 ```
 
 **2. Sin 443 (solo preparar contenido)**
@@ -121,10 +131,15 @@ el repositorio.
 
 | Ruta | Contenido |
 | --- | --- |
-| `data/db.sqlite3` | Base de datos SQLite (usuarios, campañas, eventos) |
-| `data/certs/own-managed/<dominio>/` | Certificados por dominio |
+| Volumen `phishingclub-data` | Base SQLite, assets y certificados por dominio (`/app/data`) |
+| `data/certs/own-managed/<dominio>/` | Bind mount de certificados; se puede regenerar desde el host |
 | `config/config.json` | Configuración de la instancia |
 | `config/certs/admin/` | Certificados del panel; incluye `private.pem` |
+| `config/certs/mailpit/` | Certificado STARTTLS de Mailpit |
+
+La base **no** está en el bind mount de Windows: SQLite sobre ese mount pierde
+escrituras y bloquea el archivo. Vive en el volumen Docker; el host no puede
+leerla directamente.
 
 Excluidos de git mediante `.git/info/exclude`:
 
@@ -137,13 +152,35 @@ Excluidos de git mediante `.git/info/exclude`:
 /.serena/
 ```
 
+Respaldo y restauración del volumen:
+
+```powershell
+docker run --rm -v phishingclub-data:/data -v "${PWD}:/backup alpine `
+  tar czf /backup/phishingclub-data.tgz -C /data .
+
+docker run --rm -v phishingclub-data:/data -v "${PWD}:/backup alpine `
+  tar xzf /backup/phishingclub-data.tgz -C /data
+```
+
+Para inspeccionar la base sin la API, copia el directorio completo (incluye
+`-wal`; copiar solo `db.sqlite3` da datos obsoletos):
+
+```powershell
+docker cp phishingclub:/app/data $env:TEMP\pc-data
+```
+
 `docker-compose.lab.yml` **sí** se versiona.
 
 ## Certificado del laboratorio
 
 El dominio `lab.127.0.0.1.nip.io` resuelve a `127.0.0.1` por DNS público, sin
 editar `hosts`. El certificado es self-signed, dura 30 días y vive en
-`data/certs/own-managed/lab.127.0.0.1.nip.io/` como `cert.pem` y `cert.key`.
+`data/certs/own-managed/lab.127.0.0.1.nip.io/` como `cert.pem` y `cert.key`
+(bind mount sobre el volumen).
+
+El navegador mostrará aviso de certificado. Brave puede bloquear directamente el
+dominio; para la auto-prueba se puede aceptar la excepción o usar la variante
+HTTP. Para una campaña real se necesita un certificado válido.
 
 Regenerarlo:
 
@@ -167,11 +204,11 @@ docker compose -p phishingclub -f docker-compose.lab.yml restart
 docker compose -p phishingclub -f docker-compose.local.yml ps
 ```
 
-Reinicio desde cero (borra datos locales):
+Reinicio desde cero (borra datos locales, incluido el volumen):
 
 ```powershell
-docker compose -p phishingclub -f docker-compose.lab.yml down
-Remove-Item -Recurse -Force data, .\config\certs, .\config\config.json
+docker compose -p phishingclub -f docker-compose.lab.yml down -v
+Remove-Item -Recurse -Force .\config\certs, .\config\config.json
 powershell -NoProfile -ExecutionPolicy Bypass -File local\scripts\desktop-lab.ps1
 ```
 
@@ -197,6 +234,11 @@ docker rm paware-frontend paware-backend paware-relay paware-gophish paware-cadd
 
 **El panel no responde** — reinicia Docker Desktop y vuelve a ejecutar
 `desktop-lab.ps1`; confirma que `ppme-service` esté detenido.
+
+**La base del host no coincide con el panel** — la base vive en el volumen
+`phishingclub-data` y en modo WAL. `data/db.sqlite3` del host está obsoleto y
+bloqueado. Usa la API o `docker cp phishingclub:/app/data` (directorio completo,
+no solo el archivo).
 
 **La web deja de responder y los contenedores se reinician solos** — solo pasa
 en la alternativa WSL, que se apaga por inactividad. Ver esa sección.
@@ -276,7 +318,8 @@ página "Caíste".
 
 | Recurso | Ruta / valor |
 | --- | --- |
-| Datos y configuración | `./data` y `./config` |
+| Datos | volumen `phishingclub-data` |
+| Configuración | `./config` |
 | Compose | `docker-compose.lab.yml` |
 | Certificados | `data/certs/own-managed/lab.127.0.0.1.nip.io/` |
 | Dominio | `lab.127.0.0.1.nip.io` |
@@ -309,6 +352,21 @@ página "Caíste".
 Si `SaveSubmittedData` está activo, la app guarda lo que se escriba en el
 formulario, incluidas contraseñas. Para concienciación déjalo desactivado o
 purga los datos al terminar.
+
+Mailpit exige STARTTLS: el compose le monta un certificado en
+`config/certs/mailpit`. Sin él, el envío falla con
+`TLSMandatory ... target host does not support STARTTLS`.
+
+**Validación realizada (2026-12-01)**
+
+- Campaña creada con un destinatario del grupo; correo entregado en Mailpit.
+- Landing servida con `state=after`; el POST del formulario devolvió la página
+  After ("Simulación de seguridad - Jovyweb").
+- Estadísticas del campaign: `emailsSent 1`, `trackingPixelLoaded 1`,
+  `clickedLink 1`, `submittedData 1`.
+- Campaña pausada después para no seguir enviando al buzón local.
+- `SaveSubmittedData=false`: se registra el evento *submitted* sin guardar los
+  valores escritos.
 
 ## Alternativa WSL
 

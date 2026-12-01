@@ -33,12 +33,19 @@ if ((Get-Service $service).Status -eq "Running") {
     Start-Sleep -Seconds 2
 }
 
+$certGenerated = $false
 if (-not (Test-Path (Join-Path $certDir "cert.pem"))) {
     $certDirWsl = $repoWsl + "/data/certs/own-managed/" + $domain
     Invoke-Wsl "bash $repoWsl/local/scripts/make-cert.sh $domain $certDirWsl" | Out-Null
+    $certGenerated = $true
 }
 
 docker compose -p phishingclub -f docker-compose.lab.yml up -d | Out-Null
+if ($certGenerated) {
+    # la app cachea certificados al arrancar
+    docker compose -p phishingclub -f docker-compose.lab.yml restart phishingclub | Out-Null
+    Start-Sleep -Seconds 4
+}
 
 Write-Output "Admin:   https://localhost:8000"
 Write-Output "Phish:   https://$domain"
